@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="uz">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Boshqaruv Paneli - EliteForm Gym</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./css/style.css">
+    <style>
+        :root {
+            --bg-dark: #0B0B0F;
+            --panel-bg: rgba(22, 23, 34, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --accent-glow: rgba(112, 0, 255, 0.25);
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: #FFFFFF;
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            margin: 0;
+            padding-bottom: 3rem;
+        }
+
+        /* --- Auth Modal Overlay --- */
+        .auth-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(11, 11, 15, 0.92);
+            backdrop-filter: blur(16px);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .auth-card {
+            background: rgba(26, 27, 42, 0.95);
+            border: 1px solid rgba(112, 0, 255, 0.4);
+            box-shadow: 0 0 40px rgba(112, 0, 255, 0.25);
+            border-radius: 20px;
+            padding: 2.5rem;
+            width: 100%;
+            max-width: 420px;
+            text-align: center;
+            animation: fadeInScale 0.3s ease-out;
+        }
+
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.92); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .auth-card h2 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.8rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .auth-card p {
+            color: #8E92A3;
+            font-size: 0.9rem;
+            margin-bottom: 1.8rem;
+        }
+
+        .auth-form-group {
+            margin-bottom: 1.2rem;
+            text-align: left;
+        }
+
+        .auth-form-group label {
+            display: block;
+            font-size: 0.82rem;
+            color: #8E92A3;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        .auth-input {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            padding: 12px 16px;
+            color: #fff;
+            font-size: 0.95rem;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .auth-input:focus {
+            border-color: #00F0FF;
+            box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+        }
+
+        .btn-glow {
+            width: 100%;
+            background: linear-gradient(135deg, #7000FF 0%, #00F0FF 100%);
+            border: none;
+            color: #fff;
+            padding: 12px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 0.5rem;
+        }
+
+        .btn-glow:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 240, 255, 0.4);
+        }
+
+        .auth-error {
+            color: #FF3366;
+            font-size: 0.85rem;
+            margin-top: 10px;
+            display: none;
+        }
+
+        /* --- Admin Layout --- */
+        .admin-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem 20px;
+        }
+
+        .admin-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.2rem 2rem;
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            margin-bottom: 2rem;
+        }
+
+        .brand-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+
+        .admin-user-badge {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .admin-email-tag {
+            background: rgba(0, 240, 255, 0.1);
+            border: 1px solid rgba(0, 240, 255, 0.3);
+            color: #00F0FF;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .btn-logout {
+            background: rgba(255, 51, 102, 0.12);
+            border: 1px solid rgba(255, 51, 102, 0.3);
+            color: #FF3366;
+            padding: 6px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255, 51, 102, 0.3);
+            color: #fff;
+        }
+
+        /* Notice Banner */
+        .notice-banner {
+            background: rgba(255, 179, 71, 0.1);
+            border: 1px solid rgba(255, 179, 71, 0.3);
+            color: #FFB347;
+            padding: 12px 20px;
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Summary Cards */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.2rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s, border-color 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(112, 0, 255, 0.5);
+        }
+
+        .stat-card .icon {
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+        }
+
+        .stat-card .num {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: #00F0FF;
+            line-height: 1.1;
+        }
+
+        .stat-card .label {
+            color: #8E92A3;
+            font-size: 0.85rem;
+            margin-top: 6px;
+        }
+
+        /* Controls Section */
+        .controls-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .search-box {
+            position: relative;
+            flex: 1;
+            min-width: 260px;
+        }
+
+        .search-box input {
+            width: 100%;
+            background: rgba(22, 23, 34, 0.9);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 10px 16px 10px 40px;
+            color: #fff;
+            font-size: 0.9rem;
+            outline: none;
+        }
+
+        .search-box input:focus {
+            border-color: #7000FF;
+        }
+
+        .search-box::before {
+            content: "🔍";
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 0.9rem;
+            opacity: 0.6;
+        }
+
+        .filter-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .filter-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            color: #8E92A3;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .filter-btn.active, .filter-btn:hover {
+            background: rgba(112, 0, 255, 0.25);
+            border-color: #7000FF;
+            color: #fff;
+        }
+
+        /* Table Design */
+        .table-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .user-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        .user-table th {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 1rem 1.2rem;
+            color: #7000FF;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 600;
+            font-size: 0.88rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .user-table td {
+            padding: 1.1rem 1.2rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            font-size: 0.9rem;
+            vertical-align: middle;
+        }
+
+        .user-table tr:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .user-avatar {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #7000FF;
+        }
+
+        .weight-badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 500;
+            display: inline-block;
+        }
+        .weight-badge.lose { color: #FF6B6B; background: rgba(255, 107, 107, 0.15); border: 1px solid rgba(255,107,107,0.3); }
+        .weight-badge.gain { color: #00F0FF; background: rgba(0, 240, 255, 0.15); border: 1px solid rgba(0,240,255,0.3); }
+        .weight-badge.normal { color: #39FF14; background: rgba(57, 255, 20, 0.15); border: 1px solid rgba(57,255,20,0.3); }
+        .weight-badge.unknown { color: #8E92A3; background: rgba(142, 146, 163, 0.1); }
+
+        .toggle-details-btn {
+            background: rgba(112, 0, 255, 0.15);
+            border: 1px solid rgba(112, 0, 255, 0.4);
+            color: #00F0FF;
+            padding: 5px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .toggle-details-btn:hover {
+            background: #7000FF;
+            color: #fff;
+        }
+
+        /* Expanded Bookings Row */
+        .expand-row td {
+            padding: 0 !important;
+            background: rgba(0, 0, 0, 0.25);
+        }
+
+        .bookings-panel {
+            display: none;
+            padding: 1.2rem 1.5rem 1.5rem 4rem;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .bookings-panel.show {
+            display: block;
+        }
+
+        .booking-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--glass-border);
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-top: 8px;
+        }
+
+        .attendance-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .att-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            color: #8E92A3;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .att-btn.active-attended { background: rgba(57, 255, 20, 0.2); border-color: #39FF14; color: #39FF14; }
+        .att-btn.active-missed { background: rgba(255, 51, 102, 0.2); border-color: #FF3366; color: #FF3366; }
+        .att-btn.active-pending { background: rgba(255, 179, 71, 0.2); border-color: #FFB347; color: #FFB347; }
+    </style>
+</head>
+
+<body>
+    <!-- Background Glow Effects -->
+    <div class="bg-glow glow-violet"></div>
+    <div class="bg-glow glow-blue" style="top: 60%; right: 5%;"></div>
+
+    <!-- ADMIN AUTHENTICATION MODAL OVERLAY -->
+    <div id="admin-auth-overlay" class="auth-overlay">
+        <div class="auth-card">
+            <h2>🔐 Admin <span class="text-accent">Kirish</span></h2>
+            <p>Boshqaruv paneliga kirish uchun parolni kiriting</p>
+            <form id="admin-login-form">
+                <div class="auth-form-group">
+                    <label for="admin-email-input">Admin Email</label>
+                    <input type="email" id="admin-email-input" class="auth-input" value="anasxoninoyatov3@gmail.com" required>
+                </div>
+                <div class="auth-form-group">
+                    <label for="admin-password-input">Parol</label>
+                    <input type="password" id="admin-password-input" class="auth-input" placeholder="Parolingizni kiriting..." required>
+                </div>
+                <button type="submit" class="btn-glow">Kirish</button>
+                <div id="auth-error-msg" class="auth-error">❌ Parol noto'g'ri! Almashtirib ko'ring.</div>
+            </form>
+            <div style="margin-top: 1.5rem;">
+                <a href="index.html" style="color: #8E92A3; font-size: 0.85rem; text-decoration: none;">← Asosiy saytga qaytish</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN ADMIN DASHBOARD (Hidden until authenticated) -->
+    <div class="admin-container" id="admin-dashboard-content" style="display: none;">
+        <!-- Top Nav Bar -->
+        <header class="admin-nav">
+            <div class="brand-title">Elite<span class="text-accent">Form</span> <span style="font-size:0.85rem; font-family:'Inter'; color:#7000FF; padding-left:6px;">ADMIN PANEL</span></div>
+            <div class="admin-user-badge">
+                <span class="admin-email-tag" id="admin-email-display">admin@eliteform.uz</span>
+                <a href="index.html" class="btn btn-outline" style="padding: 6px 14px; font-size: 0.85rem;">Saytga o'tish</a>
+                <button id="btn-logout" class="btn-logout">🔒 Chiqish</button>
+            </div>
+        </header>
+
+        <!-- Dynamic Notice if Firebase credentials need updating -->
+        <div id="firebase-notice" class="notice-banner" style="display: none;">
+            <span>⚠️ <strong>Eslatma:</strong> Firebase haqiqiy kaliti kiritilmagan. Hozir <strong>Demo rejim</strong> ma'lumotlari ko'rsatilmoqda. <code>js/firebase-config.js</code> faylida Project Config kiriting!</span>
+        </div>
+
+        <!-- Summary Statistics Grid -->
+        <div class="summary-grid">
+            <div class="stat-card">
+                <div class="icon">👥</div>
+                <div class="num" id="stat-total-users">0</div>
+                <div class="label">Jami foydalanuvchilar</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon">📅</div>
+                <div class="num" id="stat-total-bookings">0</div>
+                <div class="label">Jami bandlovlar</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon">✅</div>
+                <div class="num" id="stat-attended" style="color: #39FF14;">0</div>
+                <div class="label">Kelganlar (Davomat)</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon">❌</div>
+                <div class="num" id="stat-missed" style="color: #FF3366;">0</div>
+                <div class="label">Kelmaganlar</div>
+            </div>
+        </div>
+
+        <!-- Filter & Search Controls -->
+        <div class="controls-bar">
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="Ism yoki email bo'yicha izlash...">
+            </div>
+            <div class="filter-group">
+                <button class="filter-btn active" data-filter="all">Barchasi</button>
+                <button class="filter-btn" data-filter="lose">Ozish kerak</button>
+                <button class="filter-btn" data-filter="gain">Semirish kerak</button>
+                <button class="filter-btn" data-filter="normal">Norma</button>
+            </div>
+        </div>
+
+        <!-- Users Table -->
+        <div class="table-card">
+            <table class="user-table">
+                <thead>
+                    <tr>
+                        <th>Foydalanuvchi</th>
+                        <th>Email</th>
+                        <th>Bo'y / Vazn</th>
+                        <th>Holati</th>
+                        <th>Ro'yxatdan o'tdi</th>
+                        <th>Darslar</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-user-list">
+                    <!-- Dynamic Rows inserted here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Firebase SDK & Script logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+        import { getFirestore, collection, getDocs, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+        import { firebaseConfig, ADMIN_EMAIL, ADMIN_PASSWORD, isFirebaseConfigured, DEMO_USERS, DEMO_BOOKINGS } from "./js/firebase-config.js";
+
+        let app, db;
+        let isConfigured = isFirebaseConfigured(firebaseConfig);
+
+        if (isConfigured) {
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+            } catch (e) {
+                console.error("Firebase init error:", e);
+                isConfigured = false;
+            }
+        }
+
+        const STATUS_MAP = {
+            lose: { text: "Ozish kerak", cls: "lose" },
+            gain: { text: "Semirish kerak", cls: "gain" },
+            normal: { text: "Norma", cls: "normal" }
+        };
+
+        let loadedUsers = [];
+        let loadedBookings = [];
+        let activeFilter = 'all';
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const authOverlay = document.getElementById('admin-auth-overlay');
+            const dashboardContent = document.getElementById('admin-dashboard-content');
+            const loginForm = document.getElementById('admin-login-form');
+            const authErrorMsg = document.getElementById('auth-error-msg');
+            const btnLogout = document.getElementById('btn-logout');
+            const noticeBanner = document.getElementById('firebase-notice');
+
+            if (!isConfigured) {
+                noticeBanner.style.display = 'flex';
+            }
+
+            // Session check
+            const adminToken = sessionStorage.getItem('adminAuthToken');
+            if (adminToken === 'authenticated_true') {
+                showDashboard();
+            } else {
+                authOverlay.style.display = 'flex';
+                dashboardContent.style.display = 'none';
+            }
+
+            // Login submission handler
+            loginForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const emailInput = document.getElementById('admin-email-input').value.trim();
+                const passInput = document.getElementById('admin-password-input').value;
+
+                if (emailInput === ADMIN_EMAIL && passInput === ADMIN_PASSWORD) {
+                    sessionStorage.setItem('adminAuthToken', 'authenticated_true');
+                    sessionStorage.setItem('adminEmail', emailInput);
+                    authErrorMsg.style.display = 'none';
+                    showDashboard();
+                } else {
+                    authErrorMsg.style.display = 'block';
+                }
+            });
+
+            // Logout handler
+            btnLogout.addEventListener('click', () => {
+                sessionStorage.removeItem('adminAuthToken');
+                authOverlay.style.display = 'flex';
+                dashboardContent.style.display = 'none';
+            });
+
+            function showDashboard() {
+                authOverlay.style.display = 'none';
+                dashboardContent.style.display = 'block';
+                const currentAdminEmail = sessionStorage.getItem('adminEmail') || ADMIN_EMAIL;
+                document.getElementById('admin-email-display').innerText = currentAdminEmail;
+
+                fetchDataAndRender();
+            }
+
+            async function fetchDataAndRender() {
+                const tbody = document.getElementById('admin-user-list');
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#8E92A3;">Yuklanmoqda...</td></tr>';
+
+                if (isConfigured && db) {
+                    try {
+                        const [usersSnap, bookingsSnap] = await Promise.all([
+                            getDocs(collection(db, "gym_users")),
+                            getDocs(collection(db, "gym_bookings"))
+                        ]);
+                        loadedUsers = [];
+                        usersSnap.forEach(d => loadedUsers.push({ id: d.id, ...d.data() }));
+
+                        loadedBookings = [];
+                        bookingsSnap.forEach(d => loadedBookings.push({ id: d.id, ...d.data() }));
+                    } catch (e) {
+                        console.warn("Firestore access error, falling back to demo:", e);
+                        loadedUsers = DEMO_USERS;
+                        loadedBookings = DEMO_BOOKINGS;
+                    }
+                } else {
+                    loadedUsers = DEMO_USERS;
+                    loadedBookings = DEMO_BOOKINGS;
+                }
+
+                updateStats();
+                renderUsersTable();
+            }
+
+            function updateStats() {
+                document.getElementById('stat-total-users').innerText = loadedUsers.length;
+                document.getElementById('stat-total-bookings').innerText = loadedBookings.length;
+                document.getElementById('stat-attended').innerText = loadedBookings.filter(b => b.attendance === 'attended').length;
+                document.getElementById('stat-missed').innerText = loadedBookings.filter(b => b.attendance === 'missed').length;
+            }
+
+            function renderUsersTable() {
+                const tbody = document.getElementById('admin-user-list');
+                const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+
+                const filtered = loadedUsers.filter(u => {
+                    const matchesSearch = (u.name || '').toLowerCase().includes(searchQuery) || 
+                                          (u.email || '').toLowerCase().includes(searchQuery);
+                    const matchesFilter = activeFilter === 'all' || u.status === activeFilter;
+                    return matchesSearch && matchesFilter;
+                });
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#8E92A3;">Foydalanuvchilar topilmadi.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = '';
+                filtered.forEach((u, idx) => {
+                    const userBookings = loadedBookings.filter(b => b.userEmail === u.email && b.status !== 'cancelled');
+
+                    const weightBadgeHtml = (u.height && u.weight)
+                        ? (() => {
+                            const st = STATUS_MAP[u.status] || STATUS_MAP.normal;
+                            return `<div><strong>${u.height} sm</strong> / <strong>${u.weight} kg</strong></div><span class="weight-badge ${st.cls}">${st.text}</span>`;
+                        })()
+                        : '<span class="weight-badge unknown">Kiritilmagan</span>';
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                ${u.picture ? `<img src="${u.picture}" class="user-avatar" alt="Avatar">` : `<div class="user-avatar" style="background:#333; display:flex; align-items:center; justify-content:center;">👤</div>`}
+                                <div>
+                                    <div style="font-weight:600; color:#fff;">${u.name || 'Noma\'lum'}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td style="color:#00F0FF;">${u.email || '-'}</td>
+                        <td>${weightBadgeHtml}</td>
+                        <td><span style="color:#39FF14; background:rgba(57,255,20,0.12); padding:3px 8px; border-radius:4px; font-size:0.8rem;">Aktiv</span></td>
+                        <td style="color:#8E92A3; font-size:0.85rem;">${u.registeredAt || '-'}</td>
+                        <td>
+                            ${userBookings.length 
+                                ? `<button class="toggle-details-btn" data-row="${idx}">📅 ${userBookings.length} ta dars</button>`
+                                : '<span style="color:#8E92A3; font-size:0.8rem;">Yo\'q</span>'}
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    if (userBookings.length) {
+                        const expandTr = document.createElement('tr');
+                        expandTr.className = 'expand-row';
+
+                        const itemsHtml = userBookings.map((b, bIdx) => {
+                            const att = b.attendance || 'pending';
+                            return `
+                                <div class="booking-item">
+                                    <div>
+                                        <strong>${b.name}</strong> — <span style="color:#00F0FF;">${b.time}</span> <span style="color:#8E92A3; font-size:0.8rem;">(${b.trainer})</span>
+                                    </div>
+                                    <div class="attendance-actions">
+                                        <button class="att-btn ${att === 'pending' ? 'active-pending' : ''}" onclick="window.setAttendance('${u.email}', ${bIdx}, 'pending')">⏳ Kutilmoqda</button>
+                                        <button class="att-btn ${att === 'attended' ? 'active-attended' : ''}" onclick="window.setAttendance('${u.email}', ${bIdx}, 'attended')">✅ Bordi</button>
+                                        <button class="att-btn ${att === 'missed' ? 'active-missed' : ''}" onclick="window.setAttendance('${u.email}', ${bIdx}, 'missed')">❌ Bormadi</button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+
+                        expandTr.innerHTML = `
+                            <td colspan="6">
+                                <div class="bookings-panel" id="bookings-panel-${idx}">
+                                    <h5 style="color:#7000FF; font-family:'Space Grotesk'; margin-bottom:10px;">Mashg'ulotlar jadvali va davomat:</h5>
+                                    ${itemsHtml}
+                                </div>
+                            </td>
+                        `;
+                        tbody.appendChild(expandTr);
+                    }
+                });
+
+                // Attach toggle click handlers
+                tbody.querySelectorAll('.toggle-details-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const panel = document.getElementById('bookings-panel-' + btn.dataset.row);
+                        if (panel) panel.classList.toggle('show');
+                    });
+                });
+            }
+
+            // Attendance Status Update handler
+            window.setAttendance = async function(userEmail, bookingIndex, newStatus) {
+                const target = loadedBookings.filter(b => b.userEmail === userEmail && b.status !== 'cancelled')[bookingIndex];
+                if (!target) return;
+
+                target.attendance = newStatus;
+
+                if (isConfigured && db && target.id) {
+                    try {
+                        const bookingRef = doc(db, "gym_bookings", target.id);
+                        await updateDoc(bookingRef, { attendance: newStatus });
+                    } catch (e) {
+                        console.error("Firestore update error:", e);
+                    }
+                }
+
+                updateStats();
+                renderUsersTable();
+            };
+
+            // Search input listener
+            document.getElementById('search-input').addEventListener('input', () => {
+                renderUsersTable();
+            });
+
+            // Filter button listeners
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    activeFilter = btn.dataset.filter;
+                    renderUsersTable();
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>

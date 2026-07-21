@@ -1,0 +1,17 @@
+# Environment variables (API kalitlari - GitHubga yuborilmaydi)
+.env
+.env.local
+.env.*.local
+
+# Test fayllar (API kalitlari bo'lishi mumkin)
+groq_test.js
+
+# Node modules
+node_modules/
+
+# Groq test natijasi
+groq_result.html
+
+# OS fayllar
+.DS_Store
+Thumbs.db

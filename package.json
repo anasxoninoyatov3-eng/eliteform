@@ -1,0 +1,17 @@
+{
+  "name": "eliteform-fytnes-gym",
+  "version": "1.0.0",
+  "description": "EliteForm Fitness & Gym Web Application with Firebase & Express Backend",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^4.22.2",
+    "firebase": "^10.14.1"
+  }
+}
