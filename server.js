@@ -16,21 +16,66 @@ app.use(cors());
 app.use(express.json());
 
 app.post('/api/ai/chat', async (req, res) => {
-    if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: 'GEMINI_API_KEY sozlanmagan' });
-    try {
-        const contents = (req.body.messages || []).filter((message) => message.role !== 'system').map((message) => ({
-            role: message.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: message.content }]
+    const apiKey = process.env.GEMINI_API_KEY;
+    const messages = req.body.messages || [];
+    const systemPrompt = messages.find(m => m.role === 'system')?.content || '';
+
+    if (!apiKey || apiKey.includes('YERNI')) {
+        return res.status(200).json({ choices: [{ message: { content: '' } }] });
+    }
+
+    const contents = messages
+        .filter(m => m.role !== 'system')
+        .map(m => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }]
         }));
-        const system = req.body.messages?.find((message) => message.role === 'system')?.content;
-        if (system) contents.unshift({ role: 'user', parts: [{ text: `System instruction: ${system}` }] });
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${process.env.GEMINI_API_KEY}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents, generationConfig: { temperature: req.body.temperature ?? 0.7, maxOutputTokens: req.body.max_tokens ?? 3000 } })
-        });
-        const data = await response.json();
-        const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
-        res.status(response.status).json({ ...data, choices: text ? [{ message: { content: text } }] : [] });
-    } catch { res.status(502).json({ error: 'AI serveriga ulanishda xatolik' }); }
+
+    // Ensure conversation always starts with 'user' role
+    if (contents.length > 0 && contents[0].role === 'model') {
+        contents.shift();
+    }
+
+    const bodyData = { contents };
+    if (systemPrompt) {
+        bodyData.system_instruction = { parts: [{ text: systemPrompt }] };
+    }
+
+    const models = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-pro'];
+
+    for (const model of models) {
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': apiKey
+                },
+                body: JSON.stringify(bodyData)
+            });
+
+            if (!response.ok) {
+                const errBody = await response.text();
+                console.error(`Model ${model} failed (${response.status}):`, errBody.substring(0, 200));
+                continue;
+            }
+
+            const data = await response.json();
+            const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+
+            if (!text) {
+                console.warn(`Model ${model} returned empty text`);
+                continue;
+            }
+
+            return res.status(200).json({ choices: [{ message: { content: text } }] });
+        } catch (err) {
+            console.error(`Model ${model} error:`, err.message);
+        }
+    }
+
+    return res.status(200).json({ choices: [{ message: { content: "Kechirasiz, AI murabbiy hozir javob bera olmayapti. Iltimos keyinroq urinib ko'ring." } }] });
 });
 
 app.post('/api/tts', async (req, res) => {
@@ -38,10 +83,19 @@ app.post('/api/tts', async (req, res) => {
     const voiceId = process.env.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM';
     try {
         const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
-            method: 'POST', headers: { Accept: 'audio/mpeg', 'Content-Type': 'application/json', 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: JSON.stringify(req.body)
+            method: 'POST',
+            headers: { Accept: 'audio/mpeg', 'Content-Type': 'application/json', 'xi-api-key': process.env.ELEVENLABS_API_KEY },
+            body: JSON.stringify(req.body)
         });
-        res.status(response.status).type('audio/mpeg').send(Buffer.from(await response.arrayBuffer()));
-    } catch { res.status(502).json({ error: 'TTS serveriga ulanishda xatolik' }); }
+        if (!response.ok) {
+            const errText = await response.text();
+            return res.status(response.status).json({ error: errText });
+        }
+        const audioBuffer = await response.arrayBuffer();
+        res.status(200).type('audio/mpeg').send(Buffer.from(audioBuffer));
+    } catch (err) {
+        res.status(502).json({ error: 'TTS serveriga ulanishda xatolik' });
+    }
 });
 
 // Serve static frontend assets

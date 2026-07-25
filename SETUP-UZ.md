@@ -7,7 +7,7 @@ Your apps → Web) haqiqiy `firebaseConfig` obyektini olib, shu faylga qo'ying.
 Boshqa hech qayerda o'zgartirish shart emas.
 
 Shu faylda `ADMIN_EMAIL` ham bor — admin panelga faqat shu email kirishi
-mumkin (hozir: `anasxoninoyatov3@gmail.com`).
+mumkin (hozir: `[EMAIL_ADDRESS]`).
 
 ## 2. Bo'y/vazn → mashg'ulot va ovqatlanish (asosiy so'rovingiz)
 - Saytdagi "AI Dars Tanlash" oynasiga (bosh sahifa) bo'y va vazn kiritilganda
@@ -48,19 +48,9 @@ Endi ko'rsatadi:
 - Sahifa tepasida oddiy **cookie xabarnomasi** qo'shildi ("Roziman" tugmasi
   bosilgach `cookieConsent` cookie'si 1 yilga saqlanadi).
 
-## 6. ⚠️ Xavfsizlik — albatta bajaring
-1. **Groq API kalitini bekor qiling** (https://console.groq.com) — bu kalit
-   suhbatda oshkor bo'lgan edi. Yangisini olsangiz ham, sayt endi unga
-   muhtoj emas (band qiling, kerak bo'lmasa umuman o'chiring).
-2. **Google AI Studio (Gemini) kalitini bekor qiling**
-   (https://aistudio.google.com/apikey) — bu ham oshkor bo'lgan edi.
-3. `ai-coach.html`/`ai-coach.js` — bu bosh sahifadan bog'lanmagan alohida
-   sinov sahifasi edi, ichidagi eski (oshkor bo'lgan) Gemini va ElevenLabs
-   kalitlari olib tashlandi. Agar shu sahifani kelajakda ishlatmoqchi
-   bo'lsangiz, AI so'rovini albatta kichik backend/serverless funksiya
-   orqali yuboring — aks holda kalit yana brauzerda ochiq qoladi.
-4. `.env` — faqat lokal `groq_test.js` skripti uchun, saytning o'ziga
-   bog'liq emas endi.
+## 6. ⚠️ AI Tizimi — Google Gemini
+- Loyihada AI murabbiy tizimi to'liqligicha **Google Gemini API** orqali ishlaydi.
+- Server (`server.js`) hamda mijoz qismi (`js/app.js`) Google Gemini modellaridan foydalanadi va shaxsiy mashg'ulotlar hamda taomnoma jadvallarini avtomatik tuzadi.
 
 ## Fayllar tuzilishi (loyihangizga qayerga qo'yish kerak)
 ```

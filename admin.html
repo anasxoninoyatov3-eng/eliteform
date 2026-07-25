@@ -518,6 +518,7 @@
                         <th>Holati</th>
                         <th>Ro'yxatdan o'tdi</th>
                         <th>Darslar</th>
+                        <th>Amallar</th>
                     </tr>
                 </thead>
                 <tbody id="admin-user-list">
@@ -530,7 +531,7 @@
     <!-- Firebase SDK & Script logic -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+        import { getFirestore, collection, getDocs, doc, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
         import { firebaseConfig, ADMIN_EMAIL, ADMIN_PASSWORD, isFirebaseConfigured, DEMO_USERS, DEMO_BOOKINGS } from "./js/firebase-config.js";
 
         let app, db;
@@ -611,7 +612,10 @@
 
             async function fetchDataAndRender() {
                 const tbody = document.getElementById('admin-user-list');
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#8E92A3;">Yuklanmoqda...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:2rem; color:#8E92A3;">Yuklanmoqda...</td></tr>';
+
+                let firestoreUsers = [];
+                let firestoreBookings = [];
 
                 if (isConfigured && db) {
                     try {
@@ -619,20 +623,36 @@
                             getDocs(collection(db, "gym_users")),
                             getDocs(collection(db, "gym_bookings"))
                         ]);
-                        loadedUsers = [];
-                        usersSnap.forEach(d => loadedUsers.push({ id: d.id, ...d.data() }));
-
-                        loadedBookings = [];
-                        bookingsSnap.forEach(d => loadedBookings.push({ id: d.id, ...d.data() }));
+                        usersSnap.forEach(d => firestoreUsers.push({ id: d.id, ...d.data() }));
+                        bookingsSnap.forEach(d => firestoreBookings.push({ id: d.id, ...d.data() }));
                     } catch (e) {
-                        console.warn("Firestore access error, falling back to demo:", e);
-                        loadedUsers = DEMO_USERS;
-                        loadedBookings = DEMO_BOOKINGS;
+                        console.warn("Firestore access error, falling back to local/demo:", e);
                     }
-                } else {
-                    loadedUsers = DEMO_USERS;
-                    loadedBookings = DEMO_BOOKINGS;
                 }
+
+                // Local registry users fallback/merge
+                let localRegistry = [];
+                try {
+                    localRegistry = JSON.parse(localStorage.getItem("gym_users_registry") || "[]");
+                    const singleUser = JSON.parse(localStorage.getItem("gymUser") || "null");
+                    if (singleUser && singleUser.email) {
+                        if (!localRegistry.some(u => u.email === singleUser.email)) {
+                            localRegistry.push(singleUser);
+                        }
+                    }
+                } catch(e) {}
+
+                // Merge DEMO_USERS, Local Registry, and Firestore users without duplicates
+                const map = new Map();
+                [...DEMO_USERS, ...localRegistry, ...firestoreUsers].forEach(u => {
+                    if (u && u.email) {
+                        const existing = map.get(u.email.toLowerCase()) || {};
+                        map.set(u.email.toLowerCase(), { ...existing, ...u });
+                    }
+                });
+
+                loadedUsers = Array.from(map.values());
+                loadedBookings = firestoreBookings.length ? firestoreBookings : DEMO_BOOKINGS;
 
                 updateStats();
                 renderUsersTable();
@@ -657,20 +677,32 @@
                 });
 
                 if (filtered.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:2rem; color:#8E92A3;">Foydalanuvchilar topilmadi.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:2rem; color:#8E92A3;">Foydalanuvchilar topilmadi.</td></tr>';
                     return;
                 }
 
                 tbody.innerHTML = '';
                 filtered.forEach((u, idx) => {
                     const userBookings = loadedBookings.filter(b => b.userEmail === u.email && b.status !== 'cancelled');
+                    const isBlocked = u.isBlocked === true || u.accountStatus === 'Bloklangan';
 
-                    const weightBadgeHtml = (u.height && u.weight)
-                        ? (() => {
-                            const st = STATUS_MAP[u.status] || STATUS_MAP.normal;
-                            return `<div><strong>${u.height} sm</strong> / <strong>${u.weight} kg</strong></div><span class="weight-badge ${st.cls}">${st.text}</span>`;
-                        })()
-                        : '<span class="weight-badge unknown">Kiritilmagan</span>';
+                    let weightBadgeHtml = '<span class="weight-badge unknown">Kiritilmagan</span>';
+                    if (u.height && u.weight) {
+                        const ideal = u.height - 100;
+                        let stKey = 'normal';
+                        if (u.weight > ideal + 2) stKey = 'lose';
+                        else if (u.weight < ideal - 2) stKey = 'gain';
+                        const st = STATUS_MAP[stKey];
+                        weightBadgeHtml = `<div><strong>${u.height} sm</strong> / <strong>${u.weight} kg</strong></div><span class="weight-badge ${st.cls}">${st.text}</span>`;
+                    }
+
+                    const statusBadgeHtml = isBlocked
+                        ? `<span style="color:#FF3366; background:rgba(255,51,102,0.15); border:1px solid rgba(255,51,102,0.3); padding:3px 8px; border-radius:4px; font-size:0.8rem; font-weight:600;">⛔ Bloklangan</span>`
+                        : `<span style="color:#39FF14; background:rgba(57,255,20,0.12); padding:3px 8px; border-radius:4px; font-size:0.8rem;">Aktiv</span>`;
+
+                    const blockBtnHtml = isBlocked
+                        ? `<button class="btn btn-outline" onclick="window.toggleBlockUser('${u.email}')" style="color:#39FF14; border-color:rgba(57,255,20,0.4); padding:4px 10px; font-size:0.8rem;">✅ Blokdan chiqarish</button>`
+                        : `<button class="btn btn-outline" onclick="window.toggleBlockUser('${u.email}')" style="color:#FF3366; border-color:rgba(255,51,102,0.4); padding:4px 10px; font-size:0.8rem;">⛔ Bloklash</button>`;
 
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
@@ -684,13 +716,14 @@
                         </td>
                         <td style="color:#00F0FF;">${u.email || '-'}</td>
                         <td>${weightBadgeHtml}</td>
-                        <td><span style="color:#39FF14; background:rgba(57,255,20,0.12); padding:3px 8px; border-radius:4px; font-size:0.8rem;">Aktiv</span></td>
+                        <td>${statusBadgeHtml}</td>
                         <td style="color:#8E92A3; font-size:0.85rem;">${u.registeredAt || '-'}</td>
                         <td>
                             ${userBookings.length 
                                 ? `<button class="toggle-details-btn" data-row="${idx}">📅 ${userBookings.length} ta dars</button>`
                                 : '<span style="color:#8E92A3; font-size:0.8rem;">Yo\'q</span>'}
                         </td>
+                        <td>${blockBtnHtml}</td>
                     `;
                     tbody.appendChild(tr);
 
@@ -715,7 +748,7 @@
                         }).join('');
 
                         expandTr.innerHTML = `
-                            <td colspan="6">
+                            <td colspan="7">
                                 <div class="bookings-panel" id="bookings-panel-${idx}">
                                     <h5 style="color:#7000FF; font-family:'Space Grotesk'; margin-bottom:10px;">Mashg'ulotlar jadvali va davomat:</h5>
                                     ${itemsHtml}
@@ -734,6 +767,51 @@
                     });
                 });
             }
+
+            // Toggle Block / Unblock User
+            window.toggleBlockUser = async function(userEmail) {
+                const u = loadedUsers.find(user => user.email && user.email.toLowerCase() === userEmail.toLowerCase());
+                if (!u) return;
+
+                const willBlock = !(u.isBlocked === true || u.accountStatus === 'Bloklangan');
+                u.isBlocked = willBlock;
+                u.accountStatus = willBlock ? 'Bloklangan' : 'Aktiv';
+
+                // Save to local registry
+                try {
+                    let reg = JSON.parse(localStorage.getItem("gym_users_registry") || "[]");
+                    const idx = reg.findIndex(item => item.email && item.email.toLowerCase() === userEmail.toLowerCase());
+                    if (idx >= 0) {
+                        reg[idx].isBlocked = willBlock;
+                        reg[idx].accountStatus = u.accountStatus;
+                    } else {
+                        reg.push(u);
+                    }
+                    localStorage.setItem("gym_users_registry", JSON.stringify(reg));
+
+                    // If blocking active local user, update active user object too
+                    const activeUser = JSON.parse(localStorage.getItem("gymUser") || "{}");
+                    if (activeUser.email && activeUser.email.toLowerCase() === userEmail.toLowerCase()) {
+                        activeUser.isBlocked = willBlock;
+                        activeUser.accountStatus = u.accountStatus;
+                        localStorage.setItem("gymUser", JSON.stringify(activeUser));
+                    }
+                } catch(e) {
+                    console.error("Local save error:", e);
+                }
+
+                // Save to Firestore
+                if (isConfigured && db) {
+                    try {
+                        const userDocRef = doc(db, "gym_users", userEmail);
+                        await setDoc(userDocRef, { isBlocked: willBlock, accountStatus: u.accountStatus }, { merge: true });
+                    } catch(e) {
+                        console.error("Firestore block error:", e);
+                    }
+                }
+
+                renderUsersTable();
+            };
 
             // Attendance Status Update handler
             window.setAttendance = async function(userEmail, bookingIndex, newStatus) {

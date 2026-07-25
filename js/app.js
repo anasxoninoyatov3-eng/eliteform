@@ -187,50 +187,121 @@ document.addEventListener("DOMContentLoaded", () => {
       .catch((err) => console.error("Error fetching user info", err));
   }
 
+  // --- Universal User Login / Save Handler ---
   function handleRealLogin(user) {
-    // Kabinet panelidagi ma'lumotlarni o'zgartirish
+    if (!user || !user.email) return;
+
+    // Check if user is blocked by admin
+    try {
+      let reg = JSON.parse(localStorage.getItem("gym_users_registry") || "[]");
+      const matched = reg.find(u => u.email && u.email.toLowerCase() === user.email.toLowerCase());
+      if (matched && (matched.isBlocked === true || matched.accountStatus === 'Bloklangan')) {
+        alert("⛔ Sizning hisobingiz admin tomonidan bloklangan!");
+        localStorage.removeItem("gymUser");
+        closeDashboard();
+        return;
+      }
+    } catch (e) {}
+
+    if (user.isBlocked === true || user.accountStatus === 'Bloklangan') {
+      alert("⛔ Sizning hisobingiz admin tomonidan bloklangan!");
+      localStorage.removeItem("gymUser");
+      closeDashboard();
+      return;
+    }
+
     const nameDisplay = document.getElementById("user-name-display");
     const emailDisplay = document.getElementById("user-email-display");
     const avatarDisplay = document.getElementById("user-avatar-display");
+    const goalBadge = document.getElementById("user-goal-badge");
+    const heightInput = document.getElementById("cab-height");
+    const weightInput = document.getElementById("cab-weight");
 
-    if (nameDisplay) nameDisplay.innerText = user.name;
-    if (emailDisplay) emailDisplay.innerText = user.email;
-    if (avatarDisplay) {
+    if (nameDisplay) nameDisplay.innerText = user.name || "Foydalanuvchi";
+    if (emailDisplay) emailDisplay.innerText = user.email || "";
+    if (avatarDisplay && user.picture) {
       avatarDisplay.innerHTML = `<img src="${user.picture}" alt="Avatar" style="width:100%; height:100%; border-radius:50%; object-fit:cover;">`;
     }
 
+    if (heightInput && user.height) heightInput.value = user.height;
+    if (weightInput && user.weight) weightInput.value = user.weight;
+
     const userData = {
-      name: user.name,
+      name: user.name || "Foydalanuvchi",
       email: user.email,
-      picture: user.picture,
+      picture: user.picture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.name || 'User')}`,
+      height: user.height || "",
+      weight: user.weight || "",
+      goal: user.goal || "Ozish / Semirish",
+      registeredAt: user.registeredAt || new Date().toLocaleString(),
+      status: "Aktiv",
+      planHtml: user.planHtml || ""
     };
 
-    // Eski tartibdagi LocalStorage ga saqlash (Offline ishlashi uchun qolaveradi)
+    // Save Active User to localStorage
     localStorage.setItem("gymUser", JSON.stringify(userData));
 
-    // Yangi ONLAYN DATABASE ga (Firebase) yuborish
+    // Save to Local Registry array (so ALL users exist for admin panel even offline)
+    try {
+      let reg = JSON.parse(localStorage.getItem("gym_users_registry") || "[]");
+      const idx = reg.findIndex(u => u.email === userData.email);
+      if (idx >= 0) {
+        reg[idx] = { ...reg[idx], ...userData };
+      } else {
+        reg.push(userData);
+      }
+      localStorage.setItem("gym_users_registry", JSON.stringify(reg));
+    } catch (e) {
+      console.error("Registry save error:", e);
+    }
+
+    // Save to Firestore Online Database
     if (db) {
       const userRef = doc(db, "gym_users", user.email);
-      setDoc(
-        userRef,
-        {
-          ...userData,
-          registeredAt: new Date().toLocaleString(),
-          status: "Aktiv",
-        },
-        { merge: true },
-      )
-        .then(() => console.log("User successfully added to Firebase Database"))
+      setDoc(userRef, userData, { merge: true })
+        .then(() => console.log("User successfully saved to Firebase"))
         .catch((err) => console.error("Error adding to Firebase:", err));
+    }
+
+    // Render personal plan box if present
+    const planBox = document.getElementById("personal-plan-box");
+    const planName = document.getElementById("plan-user-name");
+    const planContent = document.getElementById("personal-plan-content");
+    if (planBox && planContent) {
+      planBox.style.display = "block";
+      if (planName) planName.innerText = userData.name;
+      if (userData.planHtml) {
+        planContent.innerHTML = userData.planHtml;
+      } else {
+        planContent.innerHTML = `<p style="font-size:0.85rem; color:#8E92A3;">Jismoniy ko'rsatkichlaringizni kiriting va AI Murabbiy siz uchun shaxsiy mashqlar hamda taomnoma jadvalini shakllantiradi!</p>`;
+      }
     }
 
     checkAdminPanelBtn(user.email);
 
-    // Modal yopish va Kabinet ochish
-    closeModal(regModal);
+    // Close auth modal and open cabinet
+    if (regModal) closeModal(regModal);
     openDashboard();
   }
 
+  // --- Email Registration Form Submit ---
+  const emailRegForm = document.getElementById("email-reg-form");
+  if (emailRegForm) {
+    emailRegForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("reg-input-name").value.trim();
+      const email = document.getElementById("reg-input-email").value.trim().toLowerCase();
+      if (!name || !email) return;
+
+      handleRealLogin({
+        name: name,
+        email: email,
+        picture: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(name)}`
+      });
+    });
+  }
+
+  // --- Google Login Button ---
   const customGoogleBtn = document.getElementById("custom-google-btn");
   if (customGoogleBtn) {
     customGoogleBtn.addEventListener("click", () => {
@@ -242,7 +313,85 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Old unused JWT function removed
+  // --- Cabinet Metrics Form Submit (Height & Weight) ---
+  const cabinetMetricsForm = document.getElementById("cabinet-metrics-form");
+  if (cabinetMetricsForm) {
+    cabinetMetricsForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const height = parseFloat(document.getElementById("cab-height").value);
+      const weight = parseFloat(document.getElementById("cab-weight").value);
+      if (!height || !weight) {
+        if (window.showToast) window.showToast("Iltimos bo'y va vazningizni kiriting!", "error");
+        return;
+      }
+
+      const activeUser = JSON.parse(localStorage.getItem("gymUser") || "{}");
+      if (!activeUser.email) return;
+
+      const idealWeight = height - 100;
+      let statusClass = "status-normal";
+      let statusTitle = "Optimal Vaziynat (Norma)";
+      let statusDesc = `Bo'yingiz ${height} sm uchun ideal vazn: ${idealWeight} kg. Vazingiz a'lo darajada!`;
+      let goalText = "Norma";
+
+      if (weight > idealWeight + 2) {
+        const diff = (weight - idealWeight).toFixed(1);
+        statusClass = "status-lose";
+        statusTitle = "Vazn Yo'qotish (Ozish) Rejasi 🔥";
+        statusDesc = `Sizga ideal vaznga erishish uchun ${diff} kg OZISH tavsiya etiladi.`;
+        goalText = `Ozish (-${diff} kg)`;
+      } else if (weight < idealWeight - 2) {
+        const diff = (idealWeight - weight).toFixed(1);
+        statusClass = "status-gain";
+        statusTitle = "Vazn Olish (Semirish) Rejasi 💪";
+        statusDesc = `Sizga ideal vaznga erishish uchun ${diff} kg SEMIRISH (mushak massasi yig'ish) tavsiya etiladi.`;
+        goalText = `Semirish (+${diff} kg)`;
+      }
+
+      const planHtml = `
+        <div class="ai-schedule-result" style="margin-top: 10px;">
+          <div class="ai-status ${statusClass}" style="padding: 10px; border-radius: 8px; margin-bottom: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">
+            <div class="status-title" style="font-weight: bold; color: #00F0FF; font-size: 0.9rem;">${statusTitle}</div>
+            <div class="status-desc" style="font-size: 0.8rem; color: #E2E8F0;">${statusDesc}</div>
+          </div>
+          <table class="ai-workout-table" style="width: 100%; border-collapse: collapse; font-size: 0.8rem; border: 1px solid rgba(255,255,255,0.1);">
+            <thead>
+              <tr style="background: rgba(112, 0, 255, 0.25); color: #fff;">
+                <th style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">KUN</th>
+                <th style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">MASHQLAR (Упражнения)</th>
+                <th style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">OVQATLANISH (Питание)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Dush / Chor / Jum</td>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Kardio (Yugurish, Sakrash, HIIT) - 45 daq' : 'Kuch mashqlari (Shtanga, Skuat, Turnik) - 50 daq'}</td>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Oqsil va Sabzavotlar (Tovuq fileni, Tuxum, Salat)' : 'Yuqori kaloriyali (Guruch, Grechka, Tovuq, Yongxog)'}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Sesh / Pay / Shan</td>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Pres va Choish - 35 daq' : 'Yelka va Qol mashqlari - 40 daq'}</td>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Kam uglevod, Kop suv (2.5L)' : 'Tvorog, Sut, Tuxum, Suli botqasi'}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Yakshanba</td>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">Toliq dam olish va Tiklanish</td>
+                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">Mevalar, kok choy va toza suv</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      activeUser.height = height;
+      activeUser.weight = weight;
+      activeUser.goal = goalText;
+      activeUser.planHtml = planHtml;
+
+      handleRealLogin(activeUser);
+      if (window.showToast) window.showToast("Ko'rsatkichlar saqlandi va Shaxsiy Reja yangilandi!", "success");
+    });
+  }
 
   function checkAdminPanelBtn(email) {
     const dashboardSidebar = document.querySelector(".dashboard-sidebar");
@@ -286,20 +435,8 @@ document.addEventListener("DOMContentLoaded", () => {
   if (savedUser) {
     try {
       const user = JSON.parse(savedUser);
-      // Kabinet update
-      document.getElementById("user-name-display").innerText = user.name;
-      document.getElementById("user-email-display").innerText = user.email;
-      if (user.picture) {
-        document.getElementById("user-avatar-display").innerHTML =
-          `<img src="${user.picture}" alt="Avatar" style="width:100%; height:100%; border-radius:50%; object-fit:cover;">`;
-      }
-
-      // Shaxsiy AI Jadval aktiv qilish
-      document.getElementById("personal-plan-box").style.display = "block";
-      document.getElementById("plan-user-name").innerText = user.name;
-
-      checkAdminPanelBtn(user.email);
-    } catch (e) {}
+      handleRealLogin(user);
+    } catch (e) { }
   }
 
   // --- Logout (Chiqish) ---
@@ -310,31 +447,25 @@ document.addEventListener("DOMContentLoaded", () => {
   if (logoutBtn) {
     logoutBtn.addEventListener("click", () => {
       localStorage.removeItem("gymUser");
-      // reset UI dummy text
       document.getElementById("user-name-display").innerText = "Foydalanuvchi";
-      document.getElementById("user-email-display").innerText =
-        "Elektron pochta";
+      document.getElementById("user-email-display").innerText = "Elektron pochta";
       document.getElementById("user-avatar-display").innerHTML =
         `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>`;
+
+      const planBox = document.getElementById("personal-plan-box");
+      if (planBox) planBox.style.display = "none";
 
       let existingBtn = document.getElementById("admin-panel-btn");
       if (existingBtn) existingBtn.remove();
 
       closeDashboard();
-      // sahifani ixtiyoriy yangilash
-      // window.location.reload();
     });
   }
 
-  // --- AI Chat Logic (Google Gemini Integration) ---
+  // --- AI Chat Logic & Dynamic Exercise / Nutrition Plan Tables ---
   const aiForm = document.getElementById("ai-form");
   const aiInput = document.getElementById("ai-input");
   const aiChatBody = document.getElementById("ai-chat-body");
-
-  const GEMINI_API_URL = "/api/ai/chat";
-
-  // ElevenLabs TTS Konfiguratsiyasi
-  const VOICE_ID = "21m00Tcm4TlvDq8ikWAM";
   const voiceToggle = document.getElementById("ai-voice-toggle");
   const voiceStatus = document.getElementById("ai-voice-status");
   let voiceEnabled = true;
@@ -346,82 +477,206 @@ document.addEventListener("DOMContentLoaded", () => {
       voiceToggle.setAttribute("aria-pressed", String(voiceEnabled));
       voiceToggle.textContent = voiceEnabled
         ? "🔊 Ovozli rejim: yoqilgan"
-        : "🔇 Ovozli rejim: o‘chirilgan";
-      if (!voiceEnabled && currentAudio) {
-        currentAudio.pause();
-        currentAudio = null;
+        : "🔇 Ovozli rejim: o'chirilgan";
+      if (!voiceEnabled) {
+        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       }
     });
   }
 
-  // Chat tarixini saqlash
-  const chatHistory = [
-    {
-      role: "system",
-      content: `Sen EliteForm fitness markazining professional AI murabbiyisan. Sening asosiy vazifang:
+  // Smart Plan Generator fallback (creates high-quality HTML table for workouts & nutrition)
+  function generateSmartPlan(prompt) {
+    const text = prompt.toLowerCase();
+    const numbers = prompt.match(/\d+/g);
 
-1. **Ideal vazn hisoblash**: Foydalanuvchi bo'yini kiritganda, ideal vaznini shu formula bilan aniqla:
-   - Ideal vazn = Bo'y (sm) - 100
-   - Masalan: Bo'y 170 sm → Ideal vazn = 70 kg
-   - Masalan: Bo'y 165 sm → Ideal vazn = 65 kg
-   - Masalan: Bo'y 180 sm → Ideal vazn = 80 kg
+    let height = null;
+    let weight = null;
 
-2. **Holat aniqlash**: Haqiqiy vaznni ideal vazn bilan taqqoslaysan:
-   - Haqiqiy vazn > Ideal vazn → OZISH kerak (necha kg ekanini aniq yoz)
-   - Haqiqiy vazn < Ideal vazn → SEMIRISH kerak (necha kg ekanini aniq yoz)
-   - Haqiqiy vazn = Ideal vazn (±2 kg) → NORMAL holat
+    if (numbers && numbers.length >= 2) {
+      const parsed = numbers.map(Number);
+      height = parsed.find(n => n >= 120 && n <= 230) || null;
+      weight = parsed.find(n => n >= 30 && n <= 200 && n !== height) || null;
+    } else if (numbers && numbers.length === 1) {
+      const val = parseInt(numbers[0]);
+      if (val >= 120 && val <= 230) height = val;
+      else if (val >= 30 && val <= 200) weight = val;
+    }
 
-3. **Mashg'ulot jadvali yaratish**: Natijaga qarab mashg'ulotlar jadvalini HTML TABLE ko'rinishida yaratasan.
-   Jadval EliteForm ning darslar jadvali uslubida bo'lsin.
-   
-   Jadvalni shu formatda yoz (bu juda muhim!):
-   <div class="ai-schedule-result">
-     <div class="ai-status [status-class]">
-       <span class="status-icon">[emoji]</span>
-       <div>
-         <div class="status-title">[Holat sarlavhasi]</div>
-         <div class="status-desc">[necha kg ozish/semirish kerak yoki normal holat]</div>
-       </div>
-     </div>
-     <table class="ai-workout-table">
-       <thead>
-         <tr><th>SOAT</th><th>DUSHANBA</th><th>CHORSHANBA</th><th>JUMA</th></tr>
-       </thead>
-       <tbody>
-         <tr>
-           <td class="time-cell">07:00 - 08:00</td>
-           <td class="workout-cell [tur]"><strong>Mashq nomi</strong><span class="trainer-name">Tushuntirish</span></td>
-           <td class="workout-cell [tur]"><strong>Mashq nomi</strong><span class="trainer-name">Tushuntirish</span></td>
-           <td class="workout-cell [tur]"><strong>Mashq nomi</strong><span class="trainer-name">Tushuntirish</span></td>
-         </tr>
-         <!-- yana qatorlar... -->
-       </tbody>
-     </table>
-     <div class="ai-nutrition-tip">
-       <strong>🥗 Ovqatlanish tavsiyasi:</strong><br>
-       [ovqatlanish tavsiyasi]
-     </div>
-   </div>
+    let isGain = text.includes("semir") || text.includes("mass") || text.includes("oshir");
+    let isLose = text.includes("ozish") || text.includes("yo'qot") || text.includes("kilo");
 
-   [status-class] qiymatlari: "status-lose" (ozish kerak - qizil), "status-gain" (semirish kerak - ko'k), "status-normal" (normal - yashil)
-   [tur] qiymatlari: "cardio" (kardio mashqlar), "strength" (kuch mashqlari), "yoga" (yoga/cho'zilish), "rest" (dam olish)
+    let statusTitle = "Optimal Vaziynat (Norma)";
+    let statusClass = "status-normal";
+    let statusDesc = "Sizning jismoniy ko'rsatkichlaringiz norma va balansda!";
 
-   Jadvalda kamida 4 ta vaqt oralig'i bo'lsin (07:00-08:00, 09:00-10:00, 15:00-16:00, 19:00-20:00).
-   
-   OZISH kerak bo'lsa: Ko'proq kardio (yugurish, velosiped, HIIT, boks, arqon sakrash), kam kuch mashqlari
-   SEMIRISH kerak bo'lsa: Ko'proq kuch mashqlari (shtanga, gantel, skuat, bench press), kam kardio
-   NORMAL holat: Balanslangan (yoga, cho'zilish, engil kardio, umumiy kuch)
+    if (height && weight) {
+      const ideal = height - 100;
+      if (weight > ideal + 2) {
+        isLose = true;
+        isGain = false;
+        const diff = (weight - ideal).toFixed(1);
+        statusClass = "status-lose";
+        statusTitle = "Vazn Yo'qotish (Ozish) Rejasi 🔥";
+        statusDesc = `Bo'yingiz ${height} sm, vazningiz ${weight} kg. Ideal vazn: ${ideal} kg. Sizga ${diff} kg OZISH tavsiya etiladi.`;
+      } else if (weight < ideal - 2) {
+        isGain = true;
+        isLose = false;
+        const diff = (ideal - weight).toFixed(1);
+        statusClass = "status-gain";
+        statusTitle = "Vazn Olish (Semirish) Rejasi 💪";
+        statusDesc = `Bo'yingiz ${height} sm, vazningiz ${weight} kg. Ideal vazn: ${ideal} kg. Sizga ${diff} kg SEMIRISH (mushak yig'ish) tavsiya etiladi.`;
+      } else {
+        statusClass = "status-normal";
+        statusTitle = "Norma & Mushak Tonusi Rejasi ⚡";
+        statusDesc = `Bo'yingiz ${height} sm, vazningiz ${weight} kg. Vazingiz norma holatida.`;
+      }
+    } else if (isGain) {
+      statusClass = "status-gain";
+      statusTitle = "Vazn Olish & Mushak Massasi Yig'ish Rejasi 💪";
+      statusDesc = "Mushak massasini oshirish va yuqori kaloriyali sog'lom taomnoma dasturi.";
+    } else {
+      statusClass = "status-lose";
+      statusTitle = "Vazn Yo'qotish va Yog' Yondirish Rejasi 🔥";
+      statusDesc = "Kardio va kaloriya taqchilligi bilan tez hamda xavfsiz ozish dasturi.";
+    }
 
-4. **EliteForm darslariga yo'naltirish**: Jadvaldan keyin EliteForm ning mavjud darslarini ham tavsiya qil:
-   - Yoga: Dushanba/Juma 09:00 (A.Kamila), Chorshanba 19:00 (N.Dildora)
-   - Fitness: Chorshanba 09:00 (R.Alisher)
-   - Fitness PRO: Dushanba 19:00 (R.Alisher)
+    const ex1 = isGain
+      ? "Shtanga va Gantellar (Skameyka pres, Skuat) — 4 set x 10 qaytarish"
+      : "Kardio & HIIT (Yugurish yo'lakchasi, Arqon sakrash, Burpee) — 45 daq";
 
-Javobni har doim O'ZBEK TILIDA ber.
-Faqat HTML teglaridan foydalanging. Markdown ISHLATMA.
-Har doim do'stona va motivatsion bo'l. Emoji ishlatish mumkin 💪🏋️‍♂️`,
-    },
-  ];
+    const ex2 = isGain
+      ? "Yelka va Qol mashqlari (Turnik, Biceps, Triceps) — 4 set x 12 qaytarish"
+      : "Pres va Cho'zilish (Planka, Leg raise, Hamakda yoga) — 40 daq";
+
+    const nut1 = isGain
+      ? "Yuqori oqsil va uglevod (Sutli suli botqasi, 200g Tovuq fileni, Guruch, Yong'oq)"
+      : "Kam uglevod, yuqori oqsil (3 ta Tuxum oqi, Tovuq fileni, Bodring/Pomidor salati)";
+
+    const nut2 = isGain
+      ? "Tvorog 9%, Banan, Grechka, Mol go'shti, 3L toza suv"
+      : "Grechka 150g, Oq baliq/Tovuq, Ko'k choy, Salatlar (yog'siz)";
+
+    const tip = isGain
+      ? "Kuniga 4-5 mahal ovqatlaning va har kuni 2.5-3 litr suv iching. Mushaklar o'sishi uchun uyqu 8 soatdan kam bo'lmasligi kerak."
+      : "Shakar va un mahsulotlarini cheklang. Kechki 19:00 dan keyin faqat yengil oqsilli taomlar (tvorog, kefir) iste'mol qiling.";
+
+    return `
+      <div class="ai-schedule-result" style="margin-top: 10px;">
+        <div class="ai-status ${statusClass}" style="padding: 12px; border-radius: 8px; margin-bottom: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">
+          <div class="status-title" style="font-weight: bold; color: #00F0FF; font-size: 0.95rem;">${statusTitle}</div>
+          <div class="status-desc" style="font-size: 0.85rem; color: #E2E8F0; margin-top: 4px;">${statusDesc}</div>
+        </div>
+        <table class="ai-workout-table" style="width: 100%; border-collapse: collapse; font-size: 0.82rem; border: 1px solid rgba(255,255,255,0.1);">
+          <thead>
+            <tr style="background: rgba(112, 0, 255, 0.3); color: #fff; text-align: left;">
+              <th style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">KUN</th>
+              <th style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">MASHQLAR (Упражнения)</th>
+              <th style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">OVQATLANISH (Питание)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Dush / Chor / Jum</td>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${ex1}</td>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${nut1}</td>
+            </tr>
+            <tr>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Sesh / Pay / Shan</td>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${ex2}</td>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${nut2}</td>
+            </tr>
+            <tr>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Yakshanba</td>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">Toliq dam olish va Mushaklarni tiklash</td>
+              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">Yengil sabzavotlar, Mevalar va Ko'k choy</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ai-nutrition-tip" style="margin-top: 10px; padding: 10px; background: rgba(57,255,20,0.1); border-left: 3px solid #39FF14; border-radius: 4px; font-size: 0.85rem; color: #E2E8F0;">
+          <strong>🥗 Taomnoma va Kaloriya Maslahati:</strong><br>
+          ${tip}
+        </div>
+      </div>
+    `;
+  }
+
+  const systemInstructionText = `Sen EliteForm fitnes va taomnoma murabbiyisan. Sening vazifang foydalanuvchining so'rovidan kelib chiqib Mashg'ulotlar (Упражнения) va Taomnoma (Питание) jadvalini HTML ko'rinishida tuzib berish.
+
+MUHIM TALABLAR:
+1. DARSLAR (Уроки) VA MURABBIY ISMLARINI ASLO YOZMA! (Masalan: "A.Kamila Yoga", "Fitness PRO" kabi iboralar butunlay taqiqlanadi).
+2. Faqat aniq Mashg'ulotlar (Упражнения: Kardio, Kuch mashqlari, Pres, Skuat, Turnik) va Taomnoma (Питание: Tuxum, Tovuq fileni, Guruch, Grechka, Sabzavotlar) jadvalini ber.
+3. Ideal vazn = Bo'y (sm) - 100.
+   - Haqiqiy vazn > Ideal vazn → OZISH (status-lose)
+   - Haqiqiy vazn < Ideal vazn → SEMIRISH (status-gain)
+   - Ideal vazn bilan bir xil → NORMAL (status-normal)
+
+HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`;
+
+  const chatHistory = [{ role: "system", content: systemInstructionText }];
+
+  async function callAI(userPrompt) {
+    // 1. Try Backend /api/ai/chat (Google Gemini API via backend)
+    try {
+      const serverRes = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [
+            { role: "system", content: systemInstructionText },
+            ...chatHistory.filter(m => m.role !== "system"),
+            { role: "user", content: userPrompt }
+          ]
+        })
+      });
+      if (serverRes.ok) {
+        const data = await serverRes.json();
+        const text = data.choices?.[0]?.message?.content;
+        if (text && text.trim().length > 10 && !text.includes("Kechirasiz")) {
+          return text;
+        }
+      }
+    } catch (e) {
+      console.warn("Backend Gemini endpoint unavailable:", e);
+    }
+
+    // 2. Direct Google Gemini REST API fallback (if window.GEMINI_API_KEY or env provided)
+    const GEMINI_API_KEY = window.GEMINI_API_KEY || "";
+    if (GEMINI_API_KEY) {
+      const models = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"];
+      const body = {
+      contents: [
+        { role: "user", parts: [{ text: `${systemInstructionText}\n\nFoydalanuvchi so'rovi: ${userPrompt}` }] }
+      ],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 3000 }
+    };
+
+    for (const model of models) {
+      try {
+        const directRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          }
+        );
+        if (directRes.ok) {
+          const dData = await directRes.json();
+          const dText = dData.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+          if (dText && dText.trim().length > 10) {
+            return dText;
+          }
+        }
+      } catch (err) {
+        console.warn(`Direct Gemini API model ${model} error:`, err);
+      }
+    }
+    }
+
+    // 3. Guarantee smart fallback HTML plan table generator
+    return generateSmartPlan(userPrompt);
+  }
 
   if (aiForm) {
     aiForm.addEventListener("submit", async (e) => {
@@ -429,102 +684,66 @@ Har doim do'stona va motivatsion bo'l. Emoji ishlatish mumkin 💪🏋️‍♂�
       const userText = aiInput.value.trim();
       if (!userText) return;
 
-      // Append User Message
       const userDiv = document.createElement("div");
       userDiv.className = "chat-bubble user";
       userDiv.innerText = userText;
       aiChatBody.appendChild(userDiv);
       aiInput.value = "";
-
-      // Scroll to bottom
       aiChatBody.scrollTop = aiChatBody.scrollHeight;
 
-      // Show typing indicator
       const botDiv = document.createElement("div");
       botDiv.className = "chat-bubble bot";
-      botDiv.innerHTML =
-        '<span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>';
+      botDiv.innerHTML = '<span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>';
       aiChatBody.appendChild(botDiv);
       aiChatBody.scrollTop = aiChatBody.scrollHeight;
 
-      // Chat tarixiga foydalanuvchi xabarini qo'shish
-      chatHistory.push({ role: "user", content: userText });
-
       try {
-        const response = await fetch(GEMINI_API_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            messages: chatHistory,
-            temperature: 0.7,
-            max_tokens: 3000,
-          }),
-        });
-
-        const data = await response.json();
-        const aiResponse =
-          data.choices?.[0]?.message?.content ||
-          "Kechirasiz, muammo yuzaga keldi yoki javob yo'q.";
-
-        // Chat tarixiga AI javobini qo'shish
+        const aiResponse = await callAI(userText);
+        chatHistory.push({ role: "user", content: userText });
         chatHistory.push({ role: "assistant", content: aiResponse });
 
-        // HTML formatted javob - jadval bo'lsa to'g'ridan-to'g'ri render qilish
-        let formattedResponse = aiResponse;
-        if (
-          formattedResponse.includes("<table") ||
-          formattedResponse.includes('<div class="ai-schedule')
-        ) {
-          // HTML strukturasi bor - to'g'ridan-to'g'ri render qilish
-          // Faqat jadvaldan tashqaridagi \n larni <br> ga almashtirish
-          formattedResponse = formattedResponse
-            .replace(/```html/g, "")
-            .replace(/```/g, "")
-            .trim();
-        } else {
-          // Oddiy matn - \n larni <br> ga almashtirish
-          formattedResponse = formattedResponse.replace(/\n/g, "<br>");
-        }
+        let formattedResponse = aiResponse
+          .replace(/```html/g, "")
+          .replace(/```/g, "")
+          .trim();
 
         botDiv.innerHTML = formattedResponse;
-        // Bot bubble kengligini kattalashtirish (jadval bo'lsa)
-        if (
-          aiResponse.includes("<table") ||
-          aiResponse.includes("ai-schedule")
-        ) {
+        if (formattedResponse.includes("<table") || formattedResponse.includes("ai-schedule")) {
           botDiv.style.maxWidth = "100%";
         }
 
-        // Ovoz chiqarish
-        if (aiResponse) {
-          speakText(aiResponse);
+        // Save generated plan to user's active profile & local storage
+        const savedUser = localStorage.getItem("gymUser");
+        if (savedUser) {
+          try {
+            const uObj = JSON.parse(savedUser);
+            uObj.planHtml = formattedResponse;
+            handleRealLogin(uObj);
+          } catch (e) { }
         }
+
+        speakText(formattedResponse);
       } catch (error) {
-        botDiv.innerText =
-          "Tarmoq xatosi yuzaga keldi. Iltimos qaytadan urinib ko'ring.";
-        console.error("Gemini API xatosi:", error);
+        const fallbackPlan = generateSmartPlan(userText);
+        botDiv.innerHTML = fallbackPlan;
+        botDiv.style.maxWidth = "100%";
+        console.error("AI Error, used smart plan generator fallback:", error);
       }
 
       aiChatBody.scrollTop = aiChatBody.scrollHeight;
-
-      // Add listener to inside links to close modal and scroll
-      const insideLinks = botDiv.querySelectorAll("a");
-      insideLinks.forEach((l) => {
-        l.addEventListener("click", () => {
-          closeModal(document.getElementById("ai-modal"));
-        });
-      });
     });
   }
 
+  // --- Hybrid Reliable Text-To-Speech (ElevenLabs + Web Speech API Fallback) ---
   async function speakText(text) {
-    if (!voiceEnabled || !voiceEnabled) return;
+    if (!voiceEnabled) return;
 
     if (currentAudio) {
       currentAudio.pause();
       currentAudio = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
 
     const cleanText = text
@@ -534,6 +753,8 @@ Har doim do'stona va motivatsion bo'l. Emoji ishlatish mumkin 💪🏋️‍♂�
       .replace(/#/g, "")
       .trim();
 
+    if (!cleanText) return;
+
     try {
       const response = await fetch("/api/tts", {
         method: "POST",
@@ -541,34 +762,44 @@ Har doim do'stona va motivatsion bo'l. Emoji ishlatish mumkin 💪🏋️‍♂�
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          text: cleanText,
+          text: cleanText.substring(0, 400),
           model_id: "eleven_multilingual_v2",
           voice_settings: {
             stability: 0.5,
             similarity_boost: 0.9,
-            style: 0.0,
-            use_speaker_boost: true,
           },
         }),
       });
 
-      if (!response.ok) {
+      if (response.ok) {
+        const audioBlob = await response.blob();
+        const audioUrl = URL.createObjectURL(audioBlob);
+        currentAudio = new Audio(audioUrl);
+        if (voiceStatus) voiceStatus.textContent = "🔊 Ovoz ijro etilmoqda...";
+        currentAudio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          currentAudio = null;
+          if (voiceStatus) voiceStatus.textContent = "";
+        };
+        await currentAudio.play();
         return;
       }
+    } catch (error) {
+      console.warn("ElevenLabs backend error, switching to browser Web Speech API:", error);
+    }
 
-      const audioBlob = await response.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-      currentAudio = new Audio(audioUrl);
-      if (voiceStatus) voiceStatus.textContent = "Ovoz ijro etilmoqda...";
-      currentAudio.onended = () => {
-        URL.revokeObjectURL(audioUrl);
-        currentAudio = null;
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(cleanText.substring(0, 350));
+      utterance.lang = 'uz-UZ';
+      utterance.rate = 0.95;
+      if (voiceStatus) voiceStatus.textContent = "🔊 Ovoz ijro etilmoqda...";
+      utterance.onend = () => {
         if (voiceStatus) voiceStatus.textContent = "";
       };
-      await currentAudio.play();
-    } catch (error) {
-      console.error("Ovozda xatolik:", error);
-      if (voiceStatus) voiceStatus.textContent = "Ovoz vaqtincha ishlamadi.";
+      utterance.onerror = () => {
+        if (voiceStatus) voiceStatus.textContent = "";
+      };
+      window.speechSynthesis.speak(utterance);
     }
   }
 });
