@@ -23,6 +23,36 @@ try {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // --- Dark / Light Theme Toggle ---
+  const themeToggleBtn = document.getElementById("theme-toggle");
+  const iconMoon = themeToggleBtn?.querySelector(".icon-moon");
+  const iconSun = themeToggleBtn?.querySelector(".icon-sun");
+
+  const savedTheme = localStorage.getItem("theme") || "dark";
+  document.documentElement.setAttribute("data-theme", savedTheme);
+  updateThemeIcons(savedTheme);
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      const currentTheme = document.documentElement.getAttribute("data-theme");
+      const nextTheme = currentTheme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", nextTheme);
+      localStorage.setItem("theme", nextTheme);
+      updateThemeIcons(nextTheme);
+    });
+  }
+
+  function updateThemeIcons(theme) {
+    if (!iconMoon || !iconSun) return;
+    if (theme === "light") {
+      iconMoon.style.display = "none";
+      iconSun.style.display = "block";
+    } else {
+      iconMoon.style.display = "block";
+      iconSun.style.display = "none";
+    }
+  }
+
   // --- Navbar Scroll Effect ---
   const navbar = document.getElementById("navbar");
   window.addEventListener("scroll", () => {
@@ -108,7 +138,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (btn) {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
-        window.open("https://t.me/torvensnow", "_blank");
+        window.open("https://t.me/eliteform_uz", "_blank");
       });
     }
   });
@@ -123,7 +153,18 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnLogin) {
     btnLogin.addEventListener("click", (e) => {
       e.preventDefault();
-      openDashboard();
+      let savedUser = null;
+      try {
+        savedUser = JSON.parse(localStorage.getItem("gymUser") || "null");
+      } catch (err) {}
+
+      if (savedUser && savedUser.email) {
+        // Foydalanuvchi allaqachon tizimga kirgan — email, ism va Google rasmi bilan Kabinetni ochamiz
+        openDashboard();
+      } else {
+        // Hali login qilinmagan — avval Google/email orqali kirish modalini ochamiz
+        openModal(regModal);
+      }
     });
   }
 
@@ -188,14 +229,21 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // --- Universal User Login / Save Handler ---
-  function handleRealLogin(user) {
+  // `openUI` = true  -> login modalini yopadi va Kabinet panelini ochadi (haqiqiy login/registratsiya paytida)
+  // `openUI` = false -> faqat ma'lumotlarni ekranga chiqaradi, hech qanday modal/panelni ochmaydi (sahifa yuklanganda sessiyani sukut bilan tiklash uchun)
+  function handleRealLogin(user, openUI = true) {
     if (!user || !user.email) return;
 
     // Check if user is blocked by admin
     try {
       let reg = JSON.parse(localStorage.getItem("gym_users_registry") || "[]");
-      const matched = reg.find(u => u.email && u.email.toLowerCase() === user.email.toLowerCase());
-      if (matched && (matched.isBlocked === true || matched.accountStatus === 'Bloklangan')) {
+      const matched = reg.find(
+        (u) => u.email && u.email.toLowerCase() === user.email.toLowerCase(),
+      );
+      if (
+        matched &&
+        (matched.isBlocked === true || matched.accountStatus === "Bloklangan")
+      ) {
         alert("⛔ Sizning hisobingiz admin tomonidan bloklangan!");
         localStorage.removeItem("gymUser");
         closeDashboard();
@@ -203,7 +251,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } catch (e) {}
 
-    if (user.isBlocked === true || user.accountStatus === 'Bloklangan') {
+    if (user.isBlocked === true || user.accountStatus === "Bloklangan") {
       alert("⛔ Sizning hisobingiz admin tomonidan bloklangan!");
       localStorage.removeItem("gymUser");
       closeDashboard();
@@ -229,13 +277,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const userData = {
       name: user.name || "Foydalanuvchi",
       email: user.email,
-      picture: user.picture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.name || 'User')}`,
+      picture:
+        user.picture ||
+        `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.name || "User")}`,
       height: user.height || "",
       weight: user.weight || "",
       goal: user.goal || "Ozish / Semirish",
       registeredAt: user.registeredAt || new Date().toLocaleString(),
       status: "Aktiv",
-      planHtml: user.planHtml || ""
+      planHtml: user.planHtml || "",
     };
 
     // Save Active User to localStorage
@@ -244,7 +294,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Save to Local Registry array (so ALL users exist for admin panel even offline)
     try {
       let reg = JSON.parse(localStorage.getItem("gym_users_registry") || "[]");
-      const idx = reg.findIndex(u => u.email === userData.email);
+      const idx = reg.findIndex((u) => u.email === userData.email);
       if (idx >= 0) {
         reg[idx] = { ...reg[idx], ...userData };
       } else {
@@ -279,10 +329,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
     checkAdminPanelBtn(user.email);
 
-    // Close auth modal and open cabinet
-    if (regModal) closeModal(regModal);
-    openDashboard();
+    if (openUI) {
+      // Close auth modal and open cabinet (faqat haqiqiy login/registratsiya harakatida)
+      if (regModal) closeModal(regModal);
+      openDashboard();
+    }
   }
+
+  // --- Sahifa ochilganda mavjud sessiyani (agar bo'lsa) sukut bilan tiklash ---
+  // Shunday qilib Kabinet tugmasi bosilganda foydalanuvchi avval kiritgan
+  // ism-familiya, email va Google rasmi to'g'ridan-to'g'ri ko'rinadi.
+  function restoreSession() {
+    try {
+      const savedUser = JSON.parse(localStorage.getItem("gymUser") || "null");
+      if (savedUser && savedUser.email) {
+        handleRealLogin(savedUser, false);
+      }
+    } catch (e) {
+      console.warn("Sessiyani tiklashda xatolik:", e);
+    }
+  }
+  restoreSession();
 
   // --- Email Registration Form Submit ---
   const emailRegForm = document.getElementById("email-reg-form");
@@ -290,13 +357,16 @@ document.addEventListener("DOMContentLoaded", () => {
     emailRegForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const name = document.getElementById("reg-input-name").value.trim();
-      const email = document.getElementById("reg-input-email").value.trim().toLowerCase();
+      const email = document
+        .getElementById("reg-input-email")
+        .value.trim()
+        .toLowerCase();
       if (!name || !email) return;
 
       handleRealLogin({
         name: name,
         email: email,
-        picture: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(name)}`
+        picture: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(name)}`,
       });
     });
   }
@@ -321,7 +391,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const height = parseFloat(document.getElementById("cab-height").value);
       const weight = parseFloat(document.getElementById("cab-weight").value);
       if (!height || !weight) {
-        if (window.showToast) window.showToast("Iltimos bo'y va vazningizni kiriting!", "error");
+        if (window.showToast)
+          window.showToast("Iltimos bo'y va vazningizni kiriting!", "error");
         return;
       }
 
@@ -350,36 +421,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const planHtml = `
         <div class="ai-schedule-result" style="margin-top: 10px;">
-          <div class="ai-status ${statusClass}" style="padding: 10px; border-radius: 8px; margin-bottom: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">
-            <div class="status-title" style="font-weight: bold; color: #00F0FF; font-size: 0.9rem;">${statusTitle}</div>
-            <div class="status-desc" style="font-size: 0.8rem; color: #E2E8F0;">${statusDesc}</div>
+          <div class="ai-status ${statusClass}" style="padding: 12px; border-radius: 12px; margin-bottom: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">
+            <div class="status-title" style="font-weight: bold; color: #00F0FF; font-size: 0.95rem;">${statusTitle}</div>
+            <div class="status-desc" style="font-size: 0.8rem; color: #E2E8F0; margin-top:4px;">${statusDesc}</div>
           </div>
-          <table class="ai-workout-table" style="width: 100%; border-collapse: collapse; font-size: 0.8rem; border: 1px solid rgba(255,255,255,0.1);">
-            <thead>
-              <tr style="background: rgba(112, 0, 255, 0.25); color: #fff;">
-                <th style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">KUN</th>
-                <th style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">MASHQLAR (Упражнения)</th>
-                <th style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">OVQATLANISH (Питание)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Dush / Chor / Jum</td>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Kardio (Yugurish, Sakrash, HIIT) - 45 daq' : 'Kuch mashqlari (Shtanga, Skuat, Turnik) - 50 daq'}</td>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Oqsil va Sabzavotlar (Tovuq fileni, Tuxum, Salat)' : 'Yuqori kaloriyali (Guruch, Grechka, Tovuq, Yongxog)'}</td>
-              </tr>
-              <tr>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Sesh / Pay / Shan</td>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Pres va Choish - 35 daq' : 'Yelka va Qol mashqlari - 40 daq'}</td>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">${weight > idealWeight ? 'Kam uglevod, Kop suv (2.5L)' : 'Tvorog, Sut, Tuxum, Suli botqasi'}</td>
-              </tr>
-              <tr>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Yakshanba</td>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">Toliq dam olish va Tiklanish</td>
-                <td style="padding: 6px; border: 1px solid rgba(255,255,255,0.1);">Mevalar, kok choy va toza suv</td>
-              </tr>
-            </tbody>
-          </table>
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px;">
+              <div style="font-weight: 700; color: #00F0FF; font-size: 0.85rem; margin-bottom: 4px;">📅 Dushanba - Chorshanba - Juma</div>
+              <div style="font-size: 0.82rem; margin-bottom: 4px;">🏋️ <strong>Mashq:</strong> ${weight > idealWeight ? "Kardio (Yugurish, Sakrash, HIIT) - 45 daq" : "Kuch mashqlari (Shtanga, Skuat, Turnik) - 50 daq"}</div>
+              <div style="font-size: 0.82rem; color: #8E92A3;">🥗 <strong>Taomnoma:</strong> ${weight > idealWeight ? "Oqsil va Sabzavotlar (Tovuq fileni, Tuxum, Salat)" : "Yuqori kaloriyali (Guruch, Grechka, Tovuq, Yong'oq)"}</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px;">
+              <div style="font-weight: 700; color: #00F0FF; font-size: 0.85rem; margin-bottom: 4px;">📅 Seshanba - Payshanba - Shanba</div>
+              <div style="font-size: 0.82rem; margin-bottom: 4px;">🏋️ <strong>Mashq:</strong> ${weight > idealWeight ? "Pres va Cho'zilish - 35 daq" : "Yelka va Qo'l mashqlari - 40 daq"}</div>
+              <div style="font-size: 0.82rem; color: #8E92A3;">🥗 <strong>Taomnoma:</strong> ${weight > idealWeight ? "Kam uglevod, Ko'p suv (2.5L)" : "Tvorog, Sut, Tuxum, Suli botqasi"}</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px;">
+              <div style="font-weight: 700; color: #39FF14; font-size: 0.85rem; margin-bottom: 4px;">📅 Yakshanba</div>
+              <div style="font-size: 0.82rem; margin-bottom: 4px;">💤 <strong>Mashq:</strong> To'liq dam olish va Tiklanish</div>
+              <div style="font-size: 0.82rem; color: #8E92A3;">🥗 <strong>Taomnoma:</strong> Mevalar, ko'k choy va toza suv</div>
+            </div>
+          </div>
         </div>
       `;
 
@@ -389,7 +451,11 @@ document.addEventListener("DOMContentLoaded", () => {
       activeUser.planHtml = planHtml;
 
       handleRealLogin(activeUser);
-      if (window.showToast) window.showToast("Ko'rsatkichlar saqlandi va Shaxsiy Reja yangilandi!", "success");
+      if (window.showToast)
+        window.showToast(
+          "Ko'rsatkichlar saqlandi va Shaxsiy Reja yangilandi!",
+          "success",
+        );
     });
   }
 
@@ -436,7 +502,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const user = JSON.parse(savedUser);
       handleRealLogin(user);
-    } catch (e) { }
+    } catch (e) {}
   }
 
   // --- Logout (Chiqish) ---
@@ -448,7 +514,8 @@ document.addEventListener("DOMContentLoaded", () => {
     logoutBtn.addEventListener("click", () => {
       localStorage.removeItem("gymUser");
       document.getElementById("user-name-display").innerText = "Foydalanuvchi";
-      document.getElementById("user-email-display").innerText = "Elektron pochta";
+      document.getElementById("user-email-display").innerText =
+        "Elektron pochta";
       document.getElementById("user-avatar-display").innerHTML =
         `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>`;
 
@@ -479,8 +546,11 @@ document.addEventListener("DOMContentLoaded", () => {
         ? "🔊 Ovozli rejim: yoqilgan"
         : "🔇 Ovozli rejim: o'chirilgan";
       if (!voiceEnabled) {
-        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        if (currentAudio) {
+          currentAudio.pause();
+          currentAudio = null;
+        }
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       }
     });
   }
@@ -495,16 +565,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (numbers && numbers.length >= 2) {
       const parsed = numbers.map(Number);
-      height = parsed.find(n => n >= 120 && n <= 230) || null;
-      weight = parsed.find(n => n >= 30 && n <= 200 && n !== height) || null;
+      height = parsed.find((n) => n >= 120 && n <= 230) || null;
+      weight = parsed.find((n) => n >= 30 && n <= 200 && n !== height) || null;
     } else if (numbers && numbers.length === 1) {
       const val = parseInt(numbers[0]);
       if (val >= 120 && val <= 230) height = val;
       else if (val >= 30 && val <= 200) weight = val;
     }
 
-    let isGain = text.includes("semir") || text.includes("mass") || text.includes("oshir");
-    let isLose = text.includes("ozish") || text.includes("yo'qot") || text.includes("kilo");
+    let isGain =
+      text.includes("semir") || text.includes("mass") || text.includes("oshir");
+    let isLose =
+      text.includes("ozish") ||
+      text.includes("yo'qot") ||
+      text.includes("kilo");
 
     let statusTitle = "Optimal Vaziynat (Norma)";
     let statusClass = "status-normal";
@@ -534,11 +608,13 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (isGain) {
       statusClass = "status-gain";
       statusTitle = "Vazn Olish & Mushak Massasi Yig'ish Rejasi 💪";
-      statusDesc = "Mushak massasini oshirish va yuqori kaloriyali sog'lom taomnoma dasturi.";
+      statusDesc =
+        "Mushak massasini oshirish va yuqori kaloriyali sog'lom taomnoma dasturi.";
     } else {
       statusClass = "status-lose";
       statusTitle = "Vazn Yo'qotish va Yog' Yondirish Rejasi 🔥";
-      statusDesc = "Kardio va kaloriya taqchilligi bilan tez hamda xavfsiz ozish dasturi.";
+      statusDesc =
+        "Kardio va kaloriya taqchilligi bilan tez hamda xavfsiz ozish dasturi.";
     }
 
     const ex1 = isGain
@@ -563,37 +639,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
     return `
       <div class="ai-schedule-result" style="margin-top: 10px;">
-        <div class="ai-status ${statusClass}" style="padding: 12px; border-radius: 8px; margin-bottom: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">
+        <div class="ai-status ${statusClass}" style="padding: 12px; border-radius: 12px; margin-bottom: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);">
           <div class="status-title" style="font-weight: bold; color: #00F0FF; font-size: 0.95rem;">${statusTitle}</div>
           <div class="status-desc" style="font-size: 0.85rem; color: #E2E8F0; margin-top: 4px;">${statusDesc}</div>
         </div>
-        <table class="ai-workout-table" style="width: 100%; border-collapse: collapse; font-size: 0.82rem; border: 1px solid rgba(255,255,255,0.1);">
-          <thead>
-            <tr style="background: rgba(112, 0, 255, 0.3); color: #fff; text-align: left;">
-              <th style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">KUN</th>
-              <th style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">MASHQLAR (Упражнения)</th>
-              <th style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">OVQATLANISH (Питание)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Dush / Chor / Jum</td>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${ex1}</td>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${nut1}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Sesh / Pay / Shan</td>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${ex2}</td>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">${nut2}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1); font-weight: bold; color: #00F0FF;">Yakshanba</td>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">Toliq dam olish va Mushaklarni tiklash</td>
-              <td style="padding: 8px; border: 1px solid rgba(255,255,255,0.1);">Yengil sabzavotlar, Mevalar va Ko'k choy</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="ai-nutrition-tip" style="margin-top: 10px; padding: 10px; background: rgba(57,255,20,0.1); border-left: 3px solid #39FF14; border-radius: 4px; font-size: 0.85rem; color: #E2E8F0;">
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px;">
+            <div style="font-weight: 700; color: #00F0FF; font-size: 0.85rem; margin-bottom: 4px;">📅 Dushanba / Chorshanba / Juma</div>
+            <div style="font-size: 0.82rem; margin-bottom: 4px;">🏋️ <strong>Mashq:</strong> ${ex1}</div>
+            <div style="font-size: 0.82rem; color: #8E92A3;">🥗 <strong>Taomnoma:</strong> ${nut1}</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px;">
+            <div style="font-weight: 700; color: #00F0FF; font-size: 0.85rem; margin-bottom: 4px;">📅 Seshanba / Payshanba / Shanba</div>
+            <div style="font-size: 0.82rem; margin-bottom: 4px;">🏋️ <strong>Mashq:</strong> ${ex2}</div>
+            <div style="font-size: 0.82rem; color: #8E92A3;">🥗 <strong>Taomnoma:</strong> ${nut2}</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px;">
+            <div style="font-weight: 700; color: #39FF14; font-size: 0.85rem; margin-bottom: 4px;">📅 Yakshanba</div>
+            <div style="font-size: 0.82rem; margin-bottom: 4px;">💤 <strong>Mashq:</strong> To'liq dam olish va Mushaklarni tiklash</div>
+            <div style="font-size: 0.82rem; color: #8E92A3;">🥗 <strong>Taomnoma:</strong> Yengil sabzavotlar, Mevalar va Ko'k choy</div>
+          </div>
+        </div>
+        <div class="ai-nutrition-tip" style="margin-top: 12px; padding: 12px; background: rgba(57,255,20,0.1); border-left: 3px solid #39FF14; border-radius: 8px; font-size: 0.85rem; color: #E2E8F0;">
           <strong>🥗 Taomnoma va Kaloriya Maslahati:</strong><br>
           ${tip}
         </div>
@@ -624,10 +691,10 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
         body: JSON.stringify({
           messages: [
             { role: "system", content: systemInstructionText },
-            ...chatHistory.filter(m => m.role !== "system"),
-            { role: "user", content: userPrompt }
-          ]
-        })
+            ...chatHistory.filter((m) => m.role !== "system"),
+            { role: "user", content: userPrompt },
+          ],
+        }),
       });
       if (serverRes.ok) {
         const data = await serverRes.json();
@@ -645,33 +712,43 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
     if (GEMINI_API_KEY) {
       const models = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"];
       const body = {
-      contents: [
-        { role: "user", parts: [{ text: `${systemInstructionText}\n\nFoydalanuvchi so'rovi: ${userPrompt}` }] }
-      ],
-      generationConfig: { temperature: 0.7, maxOutputTokens: 3000 }
-    };
-
-    for (const model of models) {
-      try {
-        const directRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+        contents: [
           {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body)
+            role: "user",
+            parts: [
+              {
+                text: `${systemInstructionText}\n\nFoydalanuvchi so'rovi: ${userPrompt}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 3000 },
+      };
+
+      for (const model of models) {
+        try {
+          const directRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            },
+          );
+          if (directRes.ok) {
+            const dData = await directRes.json();
+            const dText =
+              dData.candidates?.[0]?.content?.parts
+                ?.map((p) => p.text || "")
+                .join("") || "";
+            if (dText && dText.trim().length > 10) {
+              return dText;
+            }
           }
-        );
-        if (directRes.ok) {
-          const dData = await directRes.json();
-          const dText = dData.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-          if (dText && dText.trim().length > 10) {
-            return dText;
-          }
+        } catch (err) {
+          console.warn(`Direct Gemini API model ${model} error:`, err);
         }
-      } catch (err) {
-        console.warn(`Direct Gemini API model ${model} error:`, err);
       }
-    }
     }
 
     // 3. Guarantee smart fallback HTML plan table generator
@@ -693,7 +770,8 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
 
       const botDiv = document.createElement("div");
       botDiv.className = "chat-bubble bot";
-      botDiv.innerHTML = '<span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>';
+      botDiv.innerHTML =
+        '<span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>';
       aiChatBody.appendChild(botDiv);
       aiChatBody.scrollTop = aiChatBody.scrollHeight;
 
@@ -708,7 +786,10 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
           .trim();
 
         botDiv.innerHTML = formattedResponse;
-        if (formattedResponse.includes("<table") || formattedResponse.includes("ai-schedule")) {
+        if (
+          formattedResponse.includes("<table") ||
+          formattedResponse.includes("ai-schedule")
+        ) {
           botDiv.style.maxWidth = "100%";
         }
 
@@ -719,7 +800,7 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
             const uObj = JSON.parse(savedUser);
             uObj.planHtml = formattedResponse;
             handleRealLogin(uObj);
-          } catch (e) { }
+          } catch (e) {}
         }
 
         speakText(formattedResponse);
@@ -742,7 +823,7 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
       currentAudio.pause();
       currentAudio = null;
     }
-    if ('speechSynthesis' in window) {
+    if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
 
@@ -785,12 +866,17 @@ HTML TABLE strukturasi bilan o'zbek tilida ber. Markdown taglaridan foydalanma.`
         return;
       }
     } catch (error) {
-      console.warn("ElevenLabs backend error, switching to browser Web Speech API:", error);
+      console.warn(
+        "ElevenLabs backend error, switching to browser Web Speech API:",
+        error,
+      );
     }
 
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(cleanText.substring(0, 350));
-      utterance.lang = 'uz-UZ';
+    if ("speechSynthesis" in window) {
+      const utterance = new SpeechSynthesisUtterance(
+        cleanText.substring(0, 350),
+      );
+      utterance.lang = "uz-UZ";
       utterance.rate = 0.95;
       if (voiceStatus) voiceStatus.textContent = "🔊 Ovoz ijro etilmoqda...";
       utterance.onend = () => {

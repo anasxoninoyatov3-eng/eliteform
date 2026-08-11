@@ -200,43 +200,70 @@
         .summary-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 1.2rem;
-            margin-bottom: 2rem;
+            gap: 1.5rem;
+            margin-bottom: 2.5rem;
+            perspective: 1000px;
         }
 
         .stat-card {
-            background: var(--panel-bg);
-            border: 1px solid var(--glass-border);
-            border-radius: 16px;
-            padding: 1.5rem;
+            background: linear-gradient(135deg, rgba(26, 27, 42, 0.85) 0%, rgba(15, 16, 25, 0.95) 100%);
+            border: 1px solid rgba(0, 240, 255, 0.15);
+            border-radius: 20px;
+            padding: 1.8rem 1.5rem;
             text-align: center;
             position: relative;
             overflow: hidden;
-            transition: transform 0.3s, border-color 0.3s;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-style: preserve-3d;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(0, 240, 255, 0.1) 0%, transparent 60%);
+            opacity: 0;
+            transition: opacity 0.4s ease;
         }
 
         .stat-card:hover {
-            transform: translateY(-4px);
-            border-color: rgba(112, 0, 255, 0.5);
+            transform: translateY(-8px) rotateX(4deg) scale(1.03);
+            border-color: rgba(0, 240, 255, 0.6);
+            box-shadow: 0 20px 40px rgba(0, 240, 255, 0.2), 0 0 20px rgba(112, 0, 255, 0.3);
+        }
+
+        .stat-card:hover::before {
+            opacity: 1;
         }
 
         .stat-card .icon {
-            font-size: 1.8rem;
-            margin-bottom: 8px;
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+            filter: drop-shadow(0 4px 10px rgba(0, 240, 255, 0.3));
         }
 
         .stat-card .num {
             font-family: 'Space Grotesk', sans-serif;
-            font-size: 2.2rem;
+            font-size: 2.5rem;
             font-weight: 700;
-            color: #00F0FF;
+            background: linear-gradient(135deg, #00F0FF 0%, #7000FF 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
             line-height: 1.1;
         }
 
         .stat-card .label {
-            color: #8E92A3;
-            font-size: 0.85rem;
-            margin-top: 6px;
+            color: #94A3B8;
+            font-size: 0.88rem;
+            font-weight: 500;
+            margin-top: 8px;
+            letter-spacing: 0.3px;
         }
 
         /* Controls Section */
